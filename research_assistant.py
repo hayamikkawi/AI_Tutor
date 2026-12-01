@@ -83,15 +83,10 @@ Rules:
    concise summary of the concepts.
 """
 
-# # update state
-# def collect_concepts(state):
-#     # as if it took the query and did a search
-#     results = search_concepts(state['user_query'], state['concepts'])
-#     state['concepts'].extend(results)
-#     return state
-
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 MODEL = "gpt-4o-mini"
+# why conversation? -> we want our model to keep track of previous questions and responses.
+# old solution: manually pass the prev req res using role: assistant, but this is not ideal as it can get messy and hard to manage.
 conversation = client.conversations.create()
 
 def run_agent(state): 
@@ -103,10 +98,9 @@ def run_agent(state):
         conversation=conversation.id,
     )
     for step in range(10):
-        print(f"Step {step + 1}:")
+        print(f"Step {step + 1}")
         # check for function calls in the response
         function_calls = [item for item in response.output if item.type == "function_call"]
-        print(f"Function calls: {function_calls}")
         # if no calls, the model has responded
         if not function_calls:
             if len(state['concepts']) >= state['target_number']:
