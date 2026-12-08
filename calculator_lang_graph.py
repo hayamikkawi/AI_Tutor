@@ -2,9 +2,13 @@ from dotenv import load_dotenv
 from langgraph.graph import START, END, StateGraph, MessagesState
 from langgraph.prebuilt import ToolNode, tools_condition
 from langchain_core.tools import tool
-from langchain_opanai import ChatOpenAI
+from langchain_openai import ChatOpenAI
+from langgraph.checkpoint.memory import InMemorySaver
 
 load_dotenv()
+
+# Stores checkpoints of the state in the memory
+checkpointer = InMemorySaver()
 
 # the graph goes like:
 #                    |-> tools -> chatbot
@@ -13,10 +17,11 @@ load_dotenv()
 # @tool lets langchain know that it's a tool LLM can use
 @tool
 def multiply(a: float, b: float) -> float:
+    """Multiply two numbers and return their product."""
     return a * b
 
 tools = [multiply]
-llm = ChatOpenAI(model_name="gpt-4o-mini", temperature=0)
+llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
 llm_with_tools = llm.bind_tools(tools)
 
 # llm node
@@ -36,16 +41,32 @@ builder.add_edge(START, 'chatbot')
 builder.add_conditional_edges('chatbot', tools_condition) # tools_condition is prebuilt check if it uses a tool, else END
 builder.add_edge('tools', 'chatbot')
 
-graph = builder.compile()
-result = graph.invoke({
+graph = builder.compile(
+    checkpointer=checkpointer
+)
+config = {
+    'configurable': {
+        'thread_id': 'conv-1'
+    }
+}
+result1 = graph.invoke({
     'messages': [
         {
             'role': 'user',
             'content': 'What is 5 multiplied by 3?'
         }
     ]
-})
-print(result['messages'][-1]['content']) # print the last message in the conversation.
+}, config=config)
+print(result1['messages'][-1].content)
+result2 = graph.invoke({
+    'messages': [
+        {
+            'role': 'user',
+            'content': 'What was the result of the previous question?'
+        }
+    ]
+}, config=config)
+print(result2['messages'][-1].content) # print the last message in the conversation.
 
 # My questions and answers: 
 # Q1. Why do we use @tool when we pass the tools to the model using llm.bind_tools(tools)?
@@ -69,3 +90,10 @@ print(result['messages'][-1]['content']) # print the last message in the convers
 # Manually managed conversation updates	    MessagesState + add_messages
 # Wrote routing logic ourselves	            tools_condition
 # Manually connected workflow steps	        StateGraph
+
+# Important distinction: 
+# Checkpointer: saves the state of the graph within one conversation, 
+# It doesn't remember anything about prev conversations.
+# aka: across one thread
+
+# Memory (store): Across multiple conversations, it remembers the state
