@@ -4,11 +4,14 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.store.memory import InMemoryStore
 
 load_dotenv()
 
 # Stores checkpoints of the state in the memory
 checkpointer = InMemorySaver()
+# stores the state of the graph across multiple conversations
+store = InMemoryStore()
 
 # the graph goes like:
 #                    |-> tools -> chatbot
@@ -42,13 +45,33 @@ builder.add_conditional_edges('chatbot', tools_condition) # tools_condition is p
 builder.add_edge('tools', 'chatbot')
 
 graph = builder.compile(
-    checkpointer=checkpointer
+    checkpointer=checkpointer #we pass the checkpointer to save the state within one conv
 )
+
+# creating one thread
 config = {
     'configurable': {
         'thread_id': 'conv-1'
     }
 }
+
+# Dummy example of store, and of course here we are only testing put and get
+# In real context, our app needs to read from memory, and pass the data 
+# to the LLM context.
+# Note that we didn't need thread ID
+store.put(
+    ("user123", "preferences"), # namespace: as if it's the folder
+    "programming_language", # key: as if it's the file
+    {'language': 'python'} # value: file content
+)
+
+memory = store.get(
+    ('user123', 'preferences'), 
+    "programming_language"
+)
+
+print(memory.value)
+
 result1 = graph.invoke({
     'messages': [
         {
